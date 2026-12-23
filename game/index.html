@@ -4,105 +4,315 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BotArena — replayable sealed-bid duels for autonomous bots</title>
+<!--
+  BotArena shell. This file is only chrome + styles: the header, the tab
+  bar mount point (#tabs) and the screen mount point (#screen). All five
+  screens are rendered by src/arena-app.js from the live duel engine, so
+  there is no markup here to drift out of sync with the game state.
+  Layout is tuned for a 1280x480 desktop screenshot: dense, large type
+  for bids/scores/seed/hash, everything visible without scrolling.
+-->
 <style>
+  /* ---- palette + base ---- */
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
-    --bg: #0a0f1e; --panel: #141b31; --panel2: #1a2340; --line: #2a3560;
-    --ink: #eef2ff; --muted: #9aa7cc; --amber: #ffb020; --teal: #2dd4bf;
-    --pink: #fb7185; --green: #4ade80; --red: #f87171;
+    --bg: #0a0f1e;          /* page background, deep navy */
+    --panel: #141b31;       /* card background */
+    --panel2: #1a2340;      /* raised control background */
+    --line: #2a3560;        /* borders */
+    --ink: #eef2ff;         /* primary text */
+    --muted: #9aa7cc;       /* secondary text */
+    --amber: #ffb020;       /* accent: seed, hash, scores, active tab */
+    --teal: #2dd4bf;        /* Seat 1 identity colour */
+    --pink: #fb7185;        /* Seat 2 identity colour */
+    --green: #4ade80;       /* wins / positive diffs */
+    --red: #f87171;         /* negative diffs */
   }
-  body { background: var(--bg); color: var(--ink);
-    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
   #app { max-width: 1280px; margin: 0 auto; padding: 4px 14px 4px; }
+
+  /* ---- header: logo, tagline, screen tabs ---- */
   header { display: flex; align-items: center; gap: 14px; height: 40px; }
   .logo { font-size: 27px; font-weight: 900; letter-spacing: .5px; }
   .logo b { color: var(--amber); }
   .tagline { color: var(--muted); font-size: 12.5px; line-height: 1.25; }
   nav { margin-left: auto; display: flex; gap: 6px; }
-  nav button, .btn { background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
-    border-radius: 8px; padding: 5px 11px; font-size: 13.5px; font-weight: 700; cursor: pointer; }
-  nav button.on { background: var(--amber); color: #1a1200; border-color: var(--amber); }
+  nav button, .btn {
+    background: var(--panel2);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  nav button.on {
+    background: var(--amber);
+    color: #1a1200;
+    border-color: var(--amber);
+  }
   .btn:hover, nav button:hover { filter: brightness(1.2); }
-  .btn.primary { background: var(--teal); color: #04241f; border-color: var(--teal); }
-  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 5px 10px; margin: 5px 0; font-size: 14px; }
-  .bar label { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; }
-  select, input[type=text] { background: #0d1430; color: var(--ink); border: 1px solid var(--line);
-    border-radius: 7px; padding: 4px 7px; font-size: 14px; font-weight: 700; }
+  .btn.primary {
+    background: var(--teal);
+    color: #04241f;
+    border-color: var(--teal);
+  }
+
+  /* ---- control bars: pickers, playback, seed/hash chips ---- */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 5px 10px;
+    margin: 5px 0;
+    font-size: 14px;
+  }
+  .bar label {
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+  select, input[type=text] {
+    background: #0d1430;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 4px 7px;
+    font-size: 14px;
+    font-weight: 700;
+  }
   input[type=range] { accent-color: var(--amber); width: 190px; }
-  .chip { background: #0d1430; border: 1px solid var(--line); border-radius: 8px;
-    padding: 5px 10px; font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; }
+  .chip {
+    background: #0d1430;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 13.5px;
+  }
   .chip b { color: var(--amber); }
+  /* ---- arena: seat panels flanking the order panel ---- */
   .grid3 { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 10px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 13px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 8px 13px;
+  }
+  /* Winner's seat panel glows in that seat's identity colour. */
   .card.winA { border-color: var(--teal); box-shadow: 0 0 0 2px #2dd4bf55; }
   .card.winB { border-color: var(--pink); box-shadow: 0 0 0 2px #fb718555; }
-  .seat { font-size: 11.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
-  .seatA { color: var(--teal); } .seatB { color: var(--pink); }
+  .seat {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+  }
+  .seatA { color: var(--teal); }
+  .seatB { color: var(--pink); }
   .botname { font-size: 24px; font-weight: 900; line-height: 1.1; }
-  .blurb { color: var(--muted); font-size: 11.5px; min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blurb {
+    color: var(--muted);
+    font-size: 11.5px;
+    min-height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .bidrow { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
-  .bidlabel { color: var(--muted); font-size: 12px; font-weight: 800; letter-spacing: 1px; }
-  .bid { font-size: 40px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+  .bidlabel {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+  /* The sealed bid is the biggest number on the arena screen. */
+  .bid {
+    font-size: 40px;
+    font-weight: 900;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
   .bid.pass { color: var(--muted); font-size: 40px; }
   .earn { color: var(--green); font-weight: 800; font-size: 16px; }
-  .capbar { height: 10px; background: #0d1430; border: 1px solid var(--line);
-    border-radius: 7px; overflow: hidden; margin: 6px 0 3px; }
+  .capbar {
+    height: 10px;
+    background: #0d1430;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    overflow: hidden;
+    margin: 6px 0 3px;
+  }
   .capfill { height: 100%; background: linear-gradient(90deg, var(--amber), #ffd166); }
   .captext, .scoretext { font-size: 14.5px; font-weight: 700; }
   .scoretext b { font-size: 22px; color: var(--amber); }
-  .ordertitle { font-size: 15px; font-weight: 800; letter-spacing: 1px; color: var(--muted);
-    text-transform: uppercase; text-align: center; }
+
+  /* ---- centre order panel ---- */
+  .ordertitle {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--muted);
+    text-transform: uppercase;
+    text-align: center;
+  }
   .orderbig { text-align: center; font-size: 28px; font-weight: 900; margin: 2px 0; }
-  .sizeboxes { text-align: center; font-size: 24px; letter-spacing: 5px; color: var(--amber); line-height: 1; }
-  .orderfacts { display: flex; justify-content: space-around; margin: 5px 0; text-align: center; }
+  .sizeboxes {
+    text-align: center;
+    font-size: 24px;
+    letter-spacing: 5px;
+    color: var(--amber);
+    line-height: 1;
+  }
+  .orderfacts {
+    display: flex;
+    justify-content: space-around;
+    margin: 5px 0;
+    text-align: center;
+  }
   .orderfacts div b { display: block; font-size: 23px; }
-  .orderfacts div span { color: var(--muted); font-size: 11.5px; font-weight: 800;
-    text-transform: uppercase; letter-spacing: .8px; }
-  .winner { text-align: center; font-size: 19px; font-weight: 900; border-radius: 9px;
-    padding: 7px 6px; background: #0d2b26; color: var(--green); border: 1px solid #14532d; }
+  .orderfacts div span {
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .8px;
+  }
+  .winner {
+    text-align: center;
+    font-size: 19px;
+    font-weight: 900;
+    border-radius: 9px;
+    padding: 7px 6px;
+    background: #0d2b26;
+    color: var(--green);
+    border: 1px solid #14532d;
+  }
   .winner.none { background: #2b1d0d; color: var(--amber); border-color: #713f12; }
-  .reason { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.35; }
+  .reason {
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 4px;
+    line-height: 1.35;
+  }
+
+  /* ---- ten-order timeline strip + rules line ---- */
   .strip { display: flex; gap: 6px; margin-top: 5px; }
-  .mini { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-    padding: 4px 3px; text-align: center; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+  .mini {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 3px;
+    text-align: center;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--muted);
+  }
   .mini b { display: block; font-size: 13.5px; color: var(--ink); }
   .mini.cur { border-color: var(--amber); background: #2b2108; }
-  .mini .wA { color: var(--teal); font-weight: 900; } .mini .wB { color: var(--pink); font-weight: 900; }
+  .mini .wA { color: var(--teal); font-weight: 900; }
+  .mini .wB { color: var(--pink); font-weight: 900; }
   .rules { margin-top: 6px; text-align: center; color: var(--muted); font-size: 13.5px; }
   .rules b { color: var(--ink); }
-  .giant { display: flex; gap: 26px; align-items: baseline; justify-content: center;
-    background: var(--panel); border: 1px solid var(--amber); border-radius: 12px;
-    padding: 2px 10px; margin: 4px 0; font-family: ui-monospace, Consolas, monospace; }
-  .giant .k { color: var(--muted); font-size: 15px; font-weight: 800; letter-spacing: 2px; }
-  .giant .v { font-size: 48px; font-weight: 900; color: var(--amber); letter-spacing: 1px; }
+  /* ---- replay: seed + log hash in large type ---- */
+  .giant {
+    display: flex;
+    gap: 26px;
+    align-items: baseline;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--amber);
+    border-radius: 12px;
+    padding: 2px 10px;
+    margin: 4px 0;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .giant .k {
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 2px;
+  }
+  .giant .v {
+    font-size: 48px;
+    font-weight: 900;
+    color: var(--amber);
+    letter-spacing: 1px;
+  }
+
+  /* ---- tables: duel log, leaderboard, comparison ---- */
   table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
-  th { color: var(--muted); text-transform: uppercase; font-size: 11.5px; letter-spacing: .8px;
-    text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  th {
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 11.5px;
+    letter-spacing: .8px;
+    text-align: right;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--line);
+  }
   th:first-child, td:first-child { text-align: left; }
-  td { padding: 3.5px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1e2747;
-    font-variant-numeric: tabular-nums; }
+  td {
+    padding: 3.5px 8px;
+    text-align: right;
+    white-space: nowrap;
+    border-bottom: 1px solid #1e2747;
+    font-variant-numeric: tabular-nums;
+  }
   tr.cur td { background: #2b2108; font-weight: 800; }
   tr.top td { background: #0d2b26; }
+
+  /* ---- two-column screen layouts ---- */
   .cols { display: grid; gap: 10px; }
   .cols2 { grid-template-columns: 1.25fr 1fr; }
   .colsEq { grid-template-columns: 1fr 1fr; }
   h2 { font-size: 17.5px; margin-bottom: 5px; }
   h2 .sub { color: var(--muted); font-size: 13px; font-weight: 600; }
-  pre { background: #0d1430; border: 1px solid var(--line); border-radius: 9px;
-    padding: 7px 10px; font-size: 12.5px; line-height: 1.4; overflow: auto;
-    font-family: ui-monospace, Consolas, monospace; color: #c7d2fe; }
-  textarea { width: 100%; height: 36px; background: #0d1430; color: var(--ink);
-    border: 1px solid var(--line); border-radius: 9px; padding: 8px;
-    font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+
+  /* ---- developer screen: code block + JSON box ---- */
+  pre {
+    background: #0d1430;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    overflow: auto;
+    font-family: ui-monospace, Consolas, monospace;
+    color: #c7d2fe;
+  }
+  textarea {
+    width: 100%;
+    height: 36px;
+    background: #0d1430;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px;
+  }
   .note { color: var(--muted); font-size: 13px; line-height: 1.45; }
-  .pos { color: var(--green); font-weight: 900; } .neg { color: var(--red); font-weight: 900; }
+  .pos { color: var(--green); font-weight: 900; }
+  .neg { color: var(--red); font-weight: 900; }
   .diffbig { font-size: 30px; font-weight: 900; }
 </style>
 </head>
 <body>
 <div id="app">
+  <!-- Static chrome only; arena-app.js fills #tabs and #screen. -->
   <header>
     <div class="logo">BOT<b>ARENA</b></div>
     <div class="tagline">Sealed-bid delivery duels for autonomous bots.<br>
